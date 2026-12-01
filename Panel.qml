@@ -1234,6 +1234,7 @@ Ui.Panel {
       networkRxRate: networkRxRate,
       networkTxRate: networkTxRate,
       diskReadRate: diskReadRate,
+      diskWriteRate: diskWriteRate,
       gpuUsage: gpuUsage,
       storagePercent: storage ? Model.mountPercent(storage) : -1
     }

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "vincent.vitals",
   "name": "Vitals",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": "Vincent Amato",
   "license": "MIT",
   "description": "Omarchy system monitor with several metrics pinned to the bar",
