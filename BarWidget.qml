@@ -1,0 +1,231 @@
+import QtQuick
+import qs.Commons
+import qs.Ui
+
+BarWidget {
+  id: root
+  moduleName: "vincent.vitals"
+
+  readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
+  readonly property bool popoutSwitchClosing: panelLoader.item ? panelLoader.item.popoutSwitchClosing === true : false
+
+  function injectPanel() {
+    var panel = panelLoader.item
+    if (!panel) return
+    panel.bar = root.bar
+    panel.settings = root.settings
+    panel.anchorItem = button
+    panel.hostWidget = root
+  }
+
+  function open() {
+    if (panelLoader.item) panelLoader.item.open()
+  }
+
+  function close() {
+    if (panelLoader.item) panelLoader.item.close()
+  }
+
+  function closeForPopoutSwitch() {
+    if (panelLoader.item) panelLoader.item.closeForPopoutSwitch()
+  }
+
+  function refresh() {
+    if (panelLoader.item) panelLoader.item.refreshNow()
+  }
+
+  function syncBarTooltip() {
+    if (!button.tooltipHovered || !root.bar || !panelLoader.item) return
+    var text = panelLoader.item.barTooltip
+    if (root.bar.tooltipTarget === button) {
+      root.bar.tooltipText = text
+      return
+    }
+    if (root.bar.pendingTooltipTarget === button)
+      root.bar.pendingTooltipText = text
+    else
+      root.bar.showTooltip(button, text)
+  }
+
+  implicitWidth: button.implicitWidth
+  implicitHeight: button.implicitHeight
+  readonly property real openPanelIndicatorWidth: metricsWidth
+
+  readonly property var barMetricList: panelLoader.item ? panelLoader.item.barMetrics : []
+  // Icon-to-value gap is kept well under the gap between metrics, so each
+  // icon reads as belonging to its own value.
+  readonly property real iconGap: Style.spaceReal(4)
+  readonly property real slotGap: Style.spaceReal(root.vertical ? 2 : 12)
+  // Each metric gets its own slot, wide enough for a typical value, with
+  // its icon and value centered in it. A short value ("1%" in a slot sized
+  // for "99%") leaves its spare room split on both sides, so the gaps
+  // around it stay balanced, and a value gaining or losing a digit moves
+  // only itself, by half a digit: other metrics and the widget stay put.
+  // (Centering all metrics as one block shifted every one of them whenever
+  // any value changed length.) Rates are fixed width, so they fill their
+  // slot exactly. Values wider than their slot (a 100% reading) grow the
+  // widget.
+  readonly property real metricsWidth: Math.max(reservedWidth, Math.ceil(metricsGrid.implicitWidth))
+  // reservedWidth only holds the width before the slots exist.
+  readonly property real reservedWidth: {
+    void fontMetrics.font.family
+    void fontMetrics.font.pixelSize
+    var metrics = barMetricList
+    var n = metrics && metrics.length ? metrics.length : 0
+    var total = 0
+    for (var i = 0; i < n; i++) {
+      if (i) total += slotGap
+      total += slotWidth(metrics[i])
+    }
+    return total
+  }
+  readonly property real metricsHeight: {
+    void fontMetrics.font.family
+    void fontMetrics.font.pixelSize
+    var n = barMetricList && barMetricList.length ? barMetricList.length : 1
+    if (root.vertical) return n * fontMetrics.height + (n - 1) * slotGap
+    return fontMetrics.height
+  }
+
+  FontMetrics {
+    id: fontMetrics
+    font.family: root.bar ? root.bar.fontFamily : Style.font.family
+    font.pixelSize: Style.font.body
+  }
+
+  function valueSample(metric) {
+    if (metric === "network") return "↓0.00M ↑0.00M"
+    if (metric === "disk") return "R 0.00M W 0.00M"
+    return "99%"
+  }
+
+  function textWidth(text) {
+    var w = fontMetrics.advanceWidth(text)
+    if (!(w > 0)) w = text.length * Math.max(1, fontMetrics.averageCharacterWidth)
+    return w
+  }
+
+  function slotWidth(metric) {
+    var icon = panelLoader.item ? panelLoader.item.barIcon(metric) : ""
+    return Math.ceil(textWidth(icon) + iconGap + textWidth(valueSample(metric)))
+  }
+
+  onBarChanged: injectPanel()
+  onSettingsChanged: injectPanel()
+
+  Loader {
+    id: panelLoader
+    active: true
+    visible: false
+    source: Qt.resolvedUrl("Panel.qml")
+    onLoaded: {
+      root.injectPanel()
+      Qt.callLater(root.injectPanel)
+    }
+  }
+
+  WidgetButton {
+    id: button
+    z: 1
+    anchors.fill: parent
+    bar: root.bar
+    tooltipText: panelLoader.item ? panelLoader.item.barTooltip : ""
+    text: " "
+    labelVisible: false
+    keepSpace: true
+    fixedWidth: root.vertical ? -1 : root.metricsWidth + Style.spaceReal(8.5) * 2
+    fixedHeight: root.vertical ? root.metricsHeight + Style.spaceReal(6) * 2 : -1
+    active: root.opened
+    useActiveColor: false
+
+    onPressed: function(mouseButton) {
+      if (!panelLoader.item) return
+      if (mouseButton === Qt.MiddleButton) panelLoader.item.refreshNow()
+      else panelLoader.item.toggle()
+    }
+  }
+
+  Grid {
+    id: metricsGrid
+    z: 0
+    anchors.centerIn: parent
+    rows: root.vertical ? Math.max(1, metricsRepeater.count) : 1
+    columns: root.vertical ? 1 : Math.max(1, metricsRepeater.count)
+    columnSpacing: root.slotGap
+    rowSpacing: root.slotGap
+
+    Repeater {
+      id: metricsRepeater
+      model: root.barMetricList
+
+      Item {
+        id: slot
+        required property var modelData
+        // Measured from rendered Text, the same way the row is laid out:
+        // FontMetrics advances run a pixel or two narrower than a Text's
+        // implicitWidth, which made every slot fall back to its live width.
+        implicitWidth: root.vertical ? slotRow.implicitWidth
+          : Math.ceil(slotIcon.implicitWidth + root.iconGap + Math.max(slotSample.implicitWidth, slotValue.implicitWidth))
+        implicitHeight: fontMetrics.height
+
+        Text {
+          id: slotSample
+          visible: false
+          text: root.valueSample(slot.modelData)
+          font.family: root.bar ? root.bar.fontFamily : Style.font.family
+          font.pixelSize: Style.font.body
+          renderType: Text.NativeRendering
+        }
+
+        Row {
+          id: slotRow
+          anchors.horizontalCenter: parent.horizontalCenter
+          spacing: root.iconGap
+          height: fontMetrics.height
+
+          Text {
+            id: slotIcon
+            text: {
+              void (panelLoader.item ? panelLoader.item.barMetricDisplayText : "")
+              return panelLoader.item ? panelLoader.item.barIcon(slot.modelData) : ""
+            }
+            height: parent.height
+            color: root.bar ? root.bar.barForeground : Color.foreground
+            font.family: root.bar ? root.bar.fontFamily : Style.font.family
+            font.pixelSize: Style.font.body
+            renderType: Text.NativeRendering
+            verticalAlignment: Text.AlignVCenter
+          }
+          Text {
+            id: slotValue
+            text: {
+              void (panelLoader.item ? panelLoader.item.barMetricDisplayText : "")
+              return panelLoader.item ? panelLoader.item.barMetricValueFromSnapshot(slot.modelData) : ""
+            }
+            height: parent.height
+            color: root.bar ? root.bar.barForeground : Color.foreground
+            font.family: root.bar ? root.bar.fontFamily : Style.font.family
+            font.pixelSize: Style.font.body
+            renderType: Text.NativeRendering
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideNone
+          }
+        }
+      }
+    }
+  }
+
+  Connections {
+    target: panelLoader.item
+    function onBarTooltipChanged() { root.syncBarTooltip() }
+    function onTooltipEpochChanged() { root.syncBarTooltip() }
+  }
+
+  Connections {
+    target: button
+    function onTooltipHoveredChanged() {
+      if (!button.tooltipHovered || !panelLoader.item) return
+      root.syncBarTooltip()
+    }
+  }
+}

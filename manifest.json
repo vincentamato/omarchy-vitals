@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "vincent.vitals",
+  "name": "Vitals",
+  "version": "0.1.0",
+  "author": "Vincent Amato",
+  "license": "MIT",
+  "description": "Omarchy system monitor with several metrics pinned to the bar",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Vitals",
+    "description": "CPU, memory, network, GPU, storage, and processes. Pin several metrics to the bar.",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
